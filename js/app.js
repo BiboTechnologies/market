@@ -1,0 +1,526 @@
+import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getDatabase, ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCi_hufIZTzsYtdPGQtvtmKmAkkrydmn_A",
+  authDomain: "abbah-83a7b.firebaseapp.com",
+  databaseURL: "https://abbah-83a7b-default-rtdb.firebaseio.com",
+  projectId: "abbah-83a7b",
+  storageBucket: "abbah-83a7b.appspot.com",
+  messagingSenderId: "379729759051",
+  appId: "1:379729759051:web:e75528d61b02d1e4f536ce",
+  measurementId: "G-H41J2WMR6S"
+};
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+const db = getDatabase(app);
+const auth = getAuth(app);
+const $ = id => document.getElementById(id);
+let currentUser = null, marketer = {}, records = [], directory = [], stages = [], selectedContacts = new Set();
+const categoryNames = {rider:"Boda boda rider",pregnant:"Pregnant woman",facility:"Medical facility",school:"School",company:"Company",church:"Church",other:"Other contact"};
+const SMS_API_URL = "https://YOUR-RENDER-SERVICE.onrender.com/api/sms/send";
+const WHATSAPP_CHECK_API_URL = "https://YOUR-RENDER-SERVICE.onrender.com/api/whatsapp/check";
+
+function toast(message, type="info") {
+  const host = $("toastHost"); if (!host) return;
+  const el = document.createElement("div"); el.className = `toast ${type}`; el.textContent = message; host.append(el); setTimeout(()=>el.remove(),4200);
+}
+function loading(show, message="Please wait…") { const node=$("loadingOverlay"); if(!node)return; node.classList.toggle("hidden",!show); if($("loadingText"))$("loadingText").textContent=message; }
+function normalizePhone(value="") { let n=String(value).replace(/\D/g,""); if(n.startsWith("00"))n=n.slice(2); if(n.startsWith("0")&&n.length===10)n="256"+n.slice(1); else if(n.length===9)n="256"+n; return n; }
+function displayPhone(value="") { const n=normalizePhone(value); return n.length===12?`+${n.slice(0,3)} ${n.slice(3,6)} ${n.slice(6,9)} ${n.slice(9)}`:value||"—"; }
+function safe(value="") { return String(value).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+function dateText(value) {
+    if (!value) return "Not recorded";
+
+    let date;
+
+    if (typeof value === "number" || /^\d+$/.test(String(value))) {
+        date = new Date(Number(value));
+    } else {
+        date = new Date(value);
+    }
+
+    if (Number.isNaN(date.getTime())) return "Not recorded";
+
+    return date.toLocaleString("en-UG", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit"
+    });
+}
+function recordMarkup(r) {
+    const type = r.kind === "contact"
+        ? (r.category || "other")
+        : (r.kind || r.category || "other");
+
+    const name = r.fullName || r.facilityName || r.name ||
+        r.organisationName || r.organizationName ||
+        r.schoolName || r.companyName || r.churchName ||
+        "Unnamed record";
+
+    const phone = r.phone || r.phoneNormalized || r.contact ||
+        r.facilityContact || r.contactPhone || r.mobile || "";
+
+    const normalizedPhone = normalizePhone(phone);
+    const callNumber = String(phone).replace(/[^\d+]/g, "");
+
+    const person = r.contactPerson || r.ownerName ||
+        r.facilityOwnerName || r.personName || r.chairmanName || "";
+
+    const email = r.email || r.contactEmail || "";
+
+    const location = [
+        r.location, r.address, r.area, r.village,
+        r.subCounty, r.district
+    ].filter(Boolean).join(" · ");
+
+    const stage = r.stageName || "";
+    const nationalId = r.nationalId || r.clientNationalId || "";
+    const notes = r.notes || r.description || "";
+
+    const registeredDate = dateText(
+        r.registeredAt || r.createdAt || r.dateRegistered
+    );
+
+    const details = [
+        ["Phone", phone ? displayPhone(phone) : "Not provided"],
+        ["Contact person", person],
+        ["Email", email],
+        ["Location", location],
+        ["Boda stage", stage],
+        ["National ID", nationalId],
+        ["Notes", notes],
+        ["Date registered", registeredDate]
+    ].filter(([label, value]) =>
+        value !== "" && value !== null && value !== undefined
+    );
+
+    return `
+    <article class="record-row">
+
+        <div class="record-heading">
+            <span class="record-avatar">
+                ${safe(String(name).charAt(0).toUpperCase())}
+            </span>
+
+            <div class="record-title">
+                <strong>${safe(name)}</strong>
+                <span class="record-category">
+                    ${safe(categoryNames[type] || type)}
+                </span>
+            </div>
+        </div>
+
+        <div class="record-details">
+            ${details.map(([label, value]) => `
+                <div class="record-detail">
+                    <strong>${safe(label)}</strong>
+                    <span>${safe(String(value))}</span>
+                </div>
+            `).join("")}
+        </div>
+
+        <div class="record-actions">
+            ${phone ? `
+                <a href="tel:${safe(callNumber)}" class="record-call">
+                    <i class="fa-solid fa-phone"></i> Call
+                </a>
+            ` : ""}
+
+            ${normalizedPhone.length === 12 ? `
+                <a href="https://wa.me/${normalizedPhone}"
+                   target="_blank" rel="noopener" class="record-whatsapp">
+                    <i class="fa-brands fa-whatsapp"></i> WhatsApp
+                </a>
+            ` : ""}
+        </div>
+
+    </article>`;
+}
+
+function showView(name) { document.querySelectorAll(".view").forEach(v=>v.classList.toggle("active",v.id===`view-${name}`)); document.querySelectorAll(".nav-item[data-view-link]").forEach(b=>b.classList.toggle("active",b.dataset.viewLink===name)); if(name==="registrations")renderRegistrations(); if(name==="facilities")renderDirectory(); window.scrollTo({top:0,behavior:"smooth"}); }
+function authRedirect() { if(location.pathname.endsWith("index.html")||location.pathname==="/")location.href="facilities.html"; }
+
+// Authentication page: login, create account and password recovery.
+if($("loginForm")) {
+  onAuthStateChanged(auth,user=>{if(user)location.href="facilities.html";});
+  $("showCreateAccount")?.addEventListener("click",()=>{$("loginPane").classList.add("hidden");$("createPane").classList.remove("hidden");});
+  $("showLogin")?.addEventListener("click",()=>{$("createPane").classList.add("hidden");$("loginPane").classList.remove("hidden");});
+  $("loginForm").addEventListener("submit",async e=>{e.preventDefault();loading(true,"Signing in…");try{await signInWithEmailAndPassword(auth,$("loginEmail").value.trim(),$("loginPassword").value);location.href="facilities.html";}catch(err){loading(false);toast(authError(err),"error");}});
+  $("createAccountForm")?.addEventListener("submit",async e=>{e.preventDefault();const name=$("accountName").value.trim(),phone=normalizePhone($("accountPhone").value),email=$("accountEmail").value.trim().toLowerCase(),password=$("accountPassword").value;if(password!==$("accountConfirm").value)return toast("Passwords do not match.","error");if(phone.length!==12||!phone.startsWith("256"))return toast("Enter a valid Ugandan phone number.","error");loading(true,"Creating account…");try{const cred=await createUserWithEmailAndPassword(auth,email,password);await set(ref(db,`bodaProgram/marketers/${cred.user.uid}`),{uid:cred.user.uid,fullName:name,phone,email,status:"active",createdAt:Date.now()});location.href="facilities.html";}catch(err){loading(false);toast(authError(err),"error");}});
+  $("forgotPasswordBtn")?.addEventListener("click",async()=>{const email=$("loginEmail").value.trim();if(!email)return toast("Enter your email address first.","error");try{await sendPasswordResetEmail(auth,email);toast("Password reset email sent.","success");}catch(err){toast(authError(err),"error");}});
+}
+function authError(err){const map={"auth/user-not-found":"No account was found with that email.","auth/wrong-password":"Incorrect email or password.","auth/invalid-credential":"Incorrect email or password.","auth/email-already-in-use":"That email already has an account.","auth/weak-password":"Choose a stronger password (at least 6 characters).","auth/invalid-email":"Enter a valid email address.","auth/too-many-requests":"Too many attempts. Try again later."};return map[err.code]||err.message||"Something went wrong. Please try again.";}
+
+// Main workspace and standalone profile share the same authentication and profile logic.
+const isWorkspace = !!$("view-home"), isProfilePage = !!$("profileForm") && !isWorkspace;
+if(isWorkspace||isProfilePage){
+  onAuthStateChanged(auth,async user=>{if(!user){location.href="index.html";return;}currentUser=user;await loadMarketer();if(isWorkspace){await loadWorkspaceData();} });
+}
+async function loadMarketer(){if(!currentUser)return;try{const snap=await get(ref(db,`bodaProgram/marketers/${currentUser.uid}`));marketer=snap.exists()?snap.val():{fullName:currentUser.displayName||"Marketer",phone:"",email:currentUser.email};fillProfile();}catch(e){console.error(e);}}
+function fillProfile(){const name=marketer.fullName||"Marketer",parts=name.trim().split(/\s+/);const initials=(parts[0]?.[0]||"M")+(parts.length>1?parts.at(-1)[0]:"");if($("profileName"))$("profileName").textContent=name;if($("profileInitials"))$("profileInitials").textContent=initials.toUpperCase();if($("profileEmail"))$("profileEmail").textContent=currentUser?.email||marketer.email||"";if($("profileFullName"))$("profileFullName").value=name;if($("profilePhone"))$("profilePhone").value=marketer.phone||"";if($("profileEmailInput"))$("profileEmailInput").value=currentUser?.email||marketer.email||"";if($("welcomeName"))$("welcomeName").textContent=`Welcome back, ${name}.`;const hour=new Date().getHours();if($("greetingTitle"))$("greetingTitle").textContent=hour<12?"Good morning":hour<17?"Good afternoon":"Good evening";}
+$("profileForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!currentUser)return;const fullName=$("profileFullName").value.trim(),phone=normalizePhone($("profilePhone").value);if(phone.length!==12||!phone.startsWith("256"))return toast("Enter a valid Ugandan phone number.","error");try{await update(ref(db,`bodaProgram/marketers/${currentUser.uid}`),{fullName,phone,updatedAt:Date.now()});marketer={...marketer,fullName,phone};fillProfile();toast("Profile updated.","success");}catch(err){console.error(err);toast("Could not update profile.","error");}});
+async function logout(){try{await signOut(auth);location.href="index.html";}catch(e){toast("Could not sign out.","error");}}
+$("logoutBtn")?.addEventListener("click",logout);$("headerProfile")?.addEventListener("click",()=>showView("profile"));
+
+
+// ======================================================
+// LOAD ALL OUTREACH RECORDS FROM FIREBASE
+// Facilities directory must show records from all marketers.
+// ======================================================
+
+function normalizeCategory(value, sourcePath) {
+    if (sourcePath === "bodaProgram/facilities") return "facility";
+    if (sourcePath === "bodaProgram/riders") return "rider";
+    if (sourcePath === "bodaProgram/pregnantWomen") return "pregnant";
+
+    const valueText = String(value || "other")
+        .toLowerCase()
+        .trim()
+        .replace(/[_-]/g, " ");
+
+    const aliases = {
+        "medical facility": "facility",
+        "health facility": "facility",
+        "hospital": "facility",
+        "clinic": "facility",
+        "health centre": "facility",
+        "health center": "facility",
+        "medical centre": "facility",
+        "medical center": "facility",
+
+        "school": "school",
+        "company": "company",
+        "church": "church",
+        "boda boda": "rider",
+        "boda rider": "rider",
+        "rider": "rider",
+        "pregnant woman": "pregnant",
+        "patient": "pregnant",
+        "individual": "other",
+        "organisation": "other",
+        "organization": "other",
+        "other contact": "other"
+    };
+
+    return aliases[valueText] || valueText || "other";
+}
+
+
+function normalizeDirectoryRecord(r) {
+    const kind = r.kind === "contact"
+        ? (r.category || "other")
+        : (r.kind || r.category || "other");
+
+    return {
+        ...r,
+
+        key: `${r.sourcePath}/${r.id}`,
+        id: r.id,
+        kind,
+
+        name:
+            r.fullName ||
+            r.facilityName ||
+            r.name ||
+            r.organisationName ||
+            r.organizationName ||
+            r.schoolName ||
+            r.companyName ||
+            r.churchName ||
+            "Unnamed contact",
+
+        person:
+            r.contactPerson ||
+            r.ownerName ||
+            r.facilityOwnerName ||
+            r.personName ||
+            "",
+
+        phone:
+            r.phone ||
+            r.phoneNormalized ||
+            r.contact ||
+            r.facilityContact ||
+            r.contactPhone ||
+            r.mobile ||
+            "",
+
+        email: r.email || r.contactEmail || "",
+
+        location: [
+            r.location,
+            r.address,
+            r.area,
+            r.village,
+            r.subCounty,
+            r.district
+        ].filter(Boolean).join(" · "),
+
+        date: r.registeredAt || r.createdAt || r.dateRegistered || 0
+    };
+}
+
+
+async function loadWorkspaceData() {
+    const collections = [
+        {
+            kind: "rider",
+            path: "bodaProgram/riders"
+        },
+        {
+            kind: "pregnant",
+            path: "bodaProgram/pregnantWomen"
+        },
+        {
+            kind: "facility",
+            path: "bodaProgram/facilities"
+        },
+        {
+            kind: "contact",
+            path: "bodaProgram/contacts"
+        }
+    ];
+
+    try {
+        const results = await Promise.all(
+            collections.map(async collection => {
+                const snapshot = await get(
+                    ref(db, collection.path)
+                );
+
+                const items = [];
+
+                if (snapshot.exists()) {
+                    snapshot.forEach(child => {
+                        const data = child.val() || {};
+
+                        items.push({
+                            ...data,
+
+                            // Do not allow old Firebase fields
+                            // to override the collection identity.
+                            id: child.key,
+                            kind: collection.kind,
+                            sourcePath: collection.path
+                        });
+                    });
+                }
+
+                console.log(
+                    `[SANYU] ${collection.path}: ${items.length} records`
+                );
+
+                return items;
+            })
+        );
+
+        const [
+            riders,
+            pregnantWomen,
+            facilities,
+            contacts
+        ] = results;
+
+        const allRecords = [
+            ...riders,
+            ...pregnantWomen,
+            ...facilities,
+            ...contacts
+        ];
+
+        // Registrations are attributed to the logged-in marketer.
+        records = allRecords
+            .filter(item =>
+                !item.marketerId ||
+                item.marketerId === currentUser.uid
+            )
+            .sort((a, b) =>
+                Number(b.registeredAt || b.createdAt || 0) -
+                Number(a.registeredAt || a.createdAt || 0)
+            );
+
+        // Facilities directory shows ALL records,
+        // including facilities registered by other marketers.
+        directory = allRecords
+            .map(normalizeDirectoryRecord)
+            .filter(item => item.name !== "Unnamed contact")
+            .filter((item, index, list) =>
+                list.findIndex(other => other.key === item.key) === index
+            )
+            .sort((a, b) => Number(b.date || 0) - Number(a.date || 0));
+
+        // Load boda boda stages.
+        const stageSnapshot = await get(
+            ref(db, "bodaProgram/stages")
+        );
+
+        stages = [];
+
+        if (stageSnapshot.exists()) {
+            stageSnapshot.forEach(child => {
+                stages.push({
+                    id: child.key,
+                    ...(child.val() || {})
+                });
+            });
+        }
+
+        stages.sort((a, b) =>
+            (a.stageName || "").localeCompare(b.stageName || "")
+        );
+
+        console.log("[SANYU] Total Firebase records:", allRecords.length);
+        console.log("[SANYU] Facilities:", facilities.length);
+        console.log("[SANYU] Directory records:", directory.length);
+
+        populateStageSelect();
+        renderDashboard();
+        renderRegistrations();
+        renderDirectory();
+        renderStages();
+
+    } catch (error) {
+        console.error(
+            "[SANYU] Firebase loading error:",
+            error
+        );
+
+        toast(
+            "Could not load records. Check Firebase access and connection.",
+            "error"
+        );
+    }
+}
+function populateStageSelect(){const s=$("recordStage");if(!s)return;s.innerHTML='<option value="">Select a boda stage</option>'+stages.filter(x=>x.status!=="inactive").map(x=>`<option value="${safe(x.id)}">${safe(x.stageName||"Unnamed stage")}${x.area?` — ${safe(x.area)}`:""}</option>`).join("");}
+function renderDashboard(){if($("statRegistrations"))$("statRegistrations").textContent=records.length;if($("statRiders"))$("statRiders").textContent=records.filter(x=>x.kind==="rider").length;if($("statPregnant"))$("statPregnant").textContent=records.filter(x=>x.kind==="pregnant").length;if($("statOrganisations"))$("statOrganisations").textContent=records.filter(x=>["facility","school","company","church","other","contact"].includes(x.kind)).length;const host=$("recentRegistrations");if(host)host.innerHTML=records.slice(0,5).map(recordMarkup).join("")||'<div class="empty-state">No registrations yet. Use Register to add your first record.</div>';}
+
+// Dynamic registration form: fields and Firebase destination depend on chosen type.
+const registrationConfig={
+ rider:{title:"Register boda boda rider",help:"Add a rider to the community outreach programme.",name:"Rider's full name",person:false,email:false,location:false,national:true,stage:true,notes:false,collection:"bodaProgram/riders"},
+ pregnant:{title:"Register pregnant woman",help:"Register a maternal outreach contact.",name:"Full name",person:false,email:false,location:false,national:false,stage:false,notes:false,collection:"bodaProgram/pregnantWomen"},
+ facility:{title:"Register medical facility",help:"Add a clinic, hospital or other health facility.",name:"Facility name",person:true,email:true,location:true,national:false,stage:false,notes:true,collection:"bodaProgram/facilities"},
+ school:{title:"Register school",help:"Add a school and its main contact person.",name:"School name",person:true,email:true,location:true,national:false,stage:false,notes:true,collection:"bodaProgram/contacts"},
+ company:{title:"Register company",help:"Add a company and its representative.",name:"Company name",person:true,email:true,location:true,national:false,stage:false,notes:true,collection:"bodaProgram/contacts"},
+ church:{title:"Register church",help:"Add a church and its leader or contact person.",name:"Church name",person:true,email:true,location:true,national:false,stage:false,notes:true,collection:"bodaProgram/contacts"},
+ other:{title:"Register other contact",help:"Add an individual or community organisation.",name:"Name / organisation",person:true,email:true,location:true,national:false,stage:false,notes:true,collection:"bodaProgram/contacts"}
+};
+function setRegistrationType(type){const c=registrationConfig[type]||registrationConfig.rider;$("selectedRegistrationType").value=type;$("registrationHeading").textContent=c.title;$("registrationHelp").textContent=c.help;$("nameLabel").textContent=c.name;for(const [id,show] of [["nationalIdField",c.national],["stageField",c.stage],["contactPersonField",c.person],["emailField",c.email],["locationField",c.location],["notesField",c.notes]])$(id).classList.toggle("hidden",!show);$("recordStage").required=c.stage;document.querySelectorAll("[data-register-type]").forEach(b=>b.classList.toggle("active",b.dataset.registerType===type));}
+document.querySelectorAll("[data-register-type]").forEach(b=>b.addEventListener("click",()=>setRegistrationType(b.dataset.registerType)));$("resetRegistration")?.addEventListener("click",()=>setTimeout(()=>setRegistrationType($("selectedRegistrationType").value),0));
+$("unifiedRegistrationForm")?.addEventListener("submit",async e=>{e.preventDefault();if(!currentUser)return toast("Please sign in again.","error");const type=$("selectedRegistrationType").value,c=registrationConfig[type],name=$("recordName").value.trim(),phone=normalizePhone($("recordPhone").value),contactPerson=$("recordContactPerson").value.trim(),email=$("recordEmail").value.trim(),locationText=$("recordLocation").value.trim(),notes=$("recordNotes").value.trim();if(!name)return toast("Enter a name.","error");if(phone.length!==12||!phone.startsWith("256"))return toast("Enter a valid Ugandan phone number.","error");let stage=null;if(type==="rider"){stage=stages.find(s=>s.id===$("recordStage").value);if(!stage)return toast("Select a valid boda boda stage.","error");}
+  loading(true,"Saving registration…");try{if(type==="rider"||type==="pregnant"){const existing=await get(ref(db,`bodaProgram/phoneIndex/${phone}`));if(existing.exists()){loading(false);return toast("This phone number is already registered.","error");}}const node=push(ref(db,c.collection)),id=node.key,base={marketerId:currentUser.uid,marketerName:marketer.fullName||currentUser.email,registeredAt:Date.now(),status:"registered"};let data;
+    if(type==="rider")data={...base,riderId:id,fullName:name,phone,phoneNormalized:phone,nationalId:$("recordNationalId").value.trim(),stageId:stage.id,stageName:stage.stageName||""};
+    else if(type==="pregnant")data={...base,registrationId:id,fullName:name,phone,phoneNormalized:phone,arrived:false,arrivedAt:null,paymentConfirmed:false,paymentConfirmedAt:null,approved:false,approvedAt:null,approvedBy:null};
+    else if(type==="facility")data={...base,facilityId:id,facilityName:name,contact:phone,phone,phoneNormalized:phone,ownerName:contactPerson,contactPerson,email,location:locationText,notes};
+    else data={...base,contactId:id,name,category:type,contactPerson,phone,phoneNormalized:phone,email,location:locationText,notes};
+    await set(node,data);
+    if(type==="rider"||type==="pregnant")await set(ref(db,`bodaProgram/phoneIndex/${phone}`),{registrationId:id,type});
+    e.currentTarget.reset();setRegistrationType(type);await loadWorkspaceData();loading(false);toast(`${categoryNames[type]} saved successfully.`,"success");
+  }catch(err){console.error(err);loading(false);toast("Could not save this registration. Check Firebase permissions.","error");}
+});
+function renderRegistrations(){const host=$("registrationRecords");if(!host)return;const q=($("registrationSearch")?.value||"").toLowerCase().trim(),filter=$("registrationFilter")?.value||"all";const list=records.filter(r=>{const type=r.kind==="contact"?(r.category||"other"):r.kind;const name=r.fullName||r.facilityName||r.name||"";return(filter==="all"||filter===type)&&`${name} ${r.phone||r.contact||""}`.toLowerCase().includes(q);});host.innerHTML=list.map(recordMarkup).join("")||'<div class="empty-state">No registrations match your search.</div>';}
+$("registrationSearch")?.addEventListener("input",renderRegistrations);$("registrationFilter")?.addEventListener("change",renderRegistrations);
+
+// Directory is populated from the same Firebase collections as registrations; no duplicate entry is needed.
+
+function renderDirectory() {
+    const host = $("directoryRecords");
+    if (!host) return;
+
+    const q = ($("directorySearch")?.value || "")
+        .toLowerCase()
+        .trim();
+
+    const filter = $("directoryFilter")?.value || "all";
+
+    const list = directory.filter(r => {
+        const searchable = [
+            r.name,
+            r.person,
+            r.phone,
+            r.email,
+            r.location,
+            r.notes,
+            r.marketerName
+        ].join(" ").toLowerCase();
+
+        return (
+            (filter === "all" || r.kind === filter) &&
+            searchable.includes(q)
+        );
+    });
+
+    if ($("directoryTotal"))
+        $("directoryTotal").textContent = directory.length;
+
+    if ($("directoryFacilities"))
+        $("directoryFacilities").textContent =
+            directory.filter(r => r.kind === "facility").length;
+
+    if ($("directoryOrganisations"))
+        $("directoryOrganisations").textContent =
+            directory.filter(r =>
+                ["school", "company", "church", "other"].includes(r.kind)
+            ).length;
+
+    host.innerHTML = list.map(r => `
+        <div class="directory-full-card">
+
+            <div class="directory-select">
+                <input
+                    class="directory-check"
+                    type="checkbox"
+                    data-key="${safe(r.key)}"
+                    ${selectedContacts.has(r.key) ? "checked" : ""}
+                    ${normalizePhone(r.phone).length !== 12 ? "disabled" : ""}
+                >
+                <span>Select contact</span>
+            </div>
+
+            ${recordMarkup(r)}
+
+        </div>
+    `).join("") || `
+        <div class="empty-state">
+            No contacts found.
+        </div>
+    `;
+
+    document.querySelectorAll(".directory-check").forEach(c => {
+        c.addEventListener("change", () => {
+            if (c.checked) {
+                selectedContacts.add(c.dataset.key);
+            } else {
+                selectedContacts.delete(c.dataset.key);
+            }
+
+            updateSelectedCount();
+        });
+    });
+
+    if ($("selectAllContacts")) {
+        $("selectAllContacts").checked =
+            list.length > 0 &&
+            list.every(r => selectedContacts.has(r.key));
+    }
+
+    updateSelectedCount();
+}
+function updateSelectedCount(){const n=selectedContacts.size;if($("selectedContactCount"))$("selectedContactCount").textContent=`${n} selected`;}
+$("directorySearch")?.addEventListener("input",renderDirectory);$("directoryFilter")?.addEventListener("change",renderDirectory);$("selectAllContacts")?.addEventListener("change",e=>{const q=($("directorySearch")?.value||"").toLowerCase(),filter=$("directoryFilter")?.value||"all";directory.filter(r=>(filter==="all"||r.kind===filter)&&`${r.name} ${r.person} ${r.phone} ${r.location}`.toLowerCase().includes(q)).forEach(r=>{if(normalizePhone(r.phone).length===12){if(e.target.checked)selectedContacts.add(r.key);else selectedContacts.delete(r.key);}});renderDirectory();});$("clearSelection")?.addEventListener("click",()=>{selectedContacts.clear();renderDirectory();});
+$("bulkMessage")?.addEventListener("input",()=>{$("messageCount").textContent=`${$("bulkMessage").value.length} / 1000 characters`;});
+$("checkWhatsApp")?.addEventListener("click",async()=>{const recipients=directory.filter(r=>selectedContacts.has(r.key)&&normalizePhone(r.phone).length===12);if(!recipients.length)return toast("Select at least one valid contact.","error");if(WHATSAPP_CHECK_API_URL.includes("YOUR-RENDER-SERVICE"))return toast("WhatsApp number checking needs a secure WhatsApp Business API backend. The browser cannot verify account registration by itself.","error");try{loading(true,"Checking WhatsApp numbers…");const response=await fetch(WHATSAPP_CHECK_API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phoneNumbers:recipients.map(r=>normalizePhone(r.phone))})});const result=await response.json();loading(false);$("messageResults").textContent=response.ok?JSON.stringify(result):result.message||"WhatsApp check failed.";toast(response.ok?"WhatsApp check completed.":"WhatsApp check failed.",response.ok?"success":"error");}catch(err){loading(false);toast("Could not reach the WhatsApp checking service.","error");}});
+$("sendWhatsApp")?.addEventListener("click",()=>{const msg=$("bulkMessage").value.trim();if(!msg)return toast("Write a message first.","error");const recipients=directory.filter(r=>selectedContacts.has(r.key)&&normalizePhone(r.phone).length===12);if(!recipients.length)return toast("Select at least one valid contact.","error");const links=recipients.map(r=>`<a target="_blank" rel="noopener" href="https://wa.me/${normalizePhone(r.phone)}?text=${encodeURIComponent(msg)}">Open chat with ${safe(r.name)} (${safe(displayPhone(r.phone))})</a>`);$("messageResults").innerHTML=`<p class="helper-note">Open each WhatsApp chat and press Send. WhatsApp does not allow this page to send messages silently.</p><div class="wa-link-list">${links.join("")}</div>`;toast(`${recipients.length} WhatsApp chat link(s) prepared.`,"success");});
+$("sendSms")?.addEventListener("click",async()=>{const msg=$("bulkMessage").value.trim(),recipients=directory.filter(r=>selectedContacts.has(r.key)&&normalizePhone(r.phone).length===12);if(!msg||!recipients.length)return toast("Select contacts and write a message first.","error");if(SMS_API_URL.includes("YOUR-RENDER-SERVICE"))return toast("SMS gateway is not configured yet. Add your deployed SMS service URL first.","error");try{loading(true,"Sending SMS…");const response=await fetch(SMS_API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:msg,recipients:recipients.map(r=>normalizePhone(r.phone))})});const result=await response.json();loading(false);toast(response.ok?"SMS request submitted.":(result.message||"SMS sending failed."),response.ok?"success":"error");}catch(err){loading(false);toast("Could not reach the SMS service.","error");}});
+
+// Stage management.
+function renderStages(){const host=$("stageRecords");if(!host)return;host.innerHTML=stages.map(s=>`<article class="record-row"><span class="record-avatar"><i class="fa-solid fa-location-dot"></i></span><div class="record-main"><strong>${safe(s.stageName||"Unnamed stage")}</strong><small>${safe(s.area||"")}${s.district?` · ${safe(s.district)}`:""}</small><small>Chairperson: ${safe(s.chairmanName||"—")} · ${safe(displayPhone(s.chairmanPhone||""))}</small></div><span class="status-tag">${safe(s.status||"active")}</span></article>`).join("")||'<div class="empty-state">No stages added yet.</div>';}
+function openStageForm(){const p=$("stageFormPanel");if(p){p.classList.remove("hidden");p.scrollIntoView({behavior:"smooth",block:"start"});}}
+document.querySelectorAll('[data-action="new-stage"]').forEach(b=>b.addEventListener("click",()=>{showView("facilities");openStageForm();}));document.querySelectorAll('[data-action="new-registration"]').forEach(b=>b.addEventListener("click",()=>{showView("registrations");}));$("cancelStage")?.addEventListener("click",()=>$("stageFormPanel").classList.add("hidden"));$("stageForm")?.addEventListener("submit",async e=>{e.preventDefault();const phone=normalizePhone($("chairmanPhone").value);if(phone.length!==12)return toast("Enter a valid Ugandan phone number.","error");try{const node=push(ref(db,"bodaProgram/stages"));await set(node,{stageId:node.key,stageName:$("stageName").value.trim(),area:$("stageArea").value.trim(),chairmanName:$("chairmanName").value.trim(),chairmanPhone:phone,district:$("stageDistrict").value.trim(),notes:$("stageNotes").value.trim(),createdBy:currentUser.uid,createdAt:Date.now(),status:"active"});e.currentTarget.reset();$("stageFormPanel").classList.add("hidden");await loadWorkspaceData();toast("Stage saved successfully.","success");}catch(err){console.error(err);toast("Could not save stage.","error");}});
+
+// Internal bottom navigation; profile can also be opened as its own third page.
+document.querySelectorAll("[data-view-link]").forEach(el=>el.addEventListener("click",e=>{const name=el.dataset.viewLink;if(!name)return;if(isWorkspace){e.preventDefault();showView(name);}}));
+if(isWorkspace){setRegistrationType("rider");const hash=location.hash.replace("#","");if(["home","registrations","facilities","profile"].includes(hash))showView(hash);}
