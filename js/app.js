@@ -1,7 +1,6 @@
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-
 const firebaseConfig = {
   apiKey: "AIzaSyCi_hufIZTzsYtdPGQtvtmKmAkkrydmn_A",
   authDomain: "abbah-83a7b.firebaseapp.com",
@@ -18,7 +17,7 @@ const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 let currentUser = null, marketer = {}, records = [], directory = [], stages = [], selectedContacts = new Set();
 const categoryNames = {rider:"Boda boda rider",pregnant:"Pregnant woman",facility:"Medical facility",school:"School",company:"Company",church:"Church",other:"Other contact"};
-const SMS_API_URL = "https://YOUR-RENDER-SERVICE.onrender.com/api/sms/send";
+const SMS_API_URL = "https://sanyu-sms-gateway.onrender.com/send-sms";
 const WHATSAPP_CHECK_API_URL = "https://YOUR-RENDER-SERVICE.onrender.com/api/whatsapp/check";
 
 function toast(message, type="info") {
@@ -514,7 +513,65 @@ $("directorySearch")?.addEventListener("input",renderDirectory);$("directoryFilt
 $("bulkMessage")?.addEventListener("input",()=>{$("messageCount").textContent=`${$("bulkMessage").value.length} / 1000 characters`;});
 $("checkWhatsApp")?.addEventListener("click",async()=>{const recipients=directory.filter(r=>selectedContacts.has(r.key)&&normalizePhone(r.phone).length===12);if(!recipients.length)return toast("Select at least one valid contact.","error");if(WHATSAPP_CHECK_API_URL.includes("YOUR-RENDER-SERVICE"))return toast("WhatsApp number checking needs a secure WhatsApp Business API backend. The browser cannot verify account registration by itself.","error");try{loading(true,"Checking WhatsApp numbers…");const response=await fetch(WHATSAPP_CHECK_API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({phoneNumbers:recipients.map(r=>normalizePhone(r.phone))})});const result=await response.json();loading(false);$("messageResults").textContent=response.ok?JSON.stringify(result):result.message||"WhatsApp check failed.";toast(response.ok?"WhatsApp check completed.":"WhatsApp check failed.",response.ok?"success":"error");}catch(err){loading(false);toast("Could not reach the WhatsApp checking service.","error");}});
 $("sendWhatsApp")?.addEventListener("click",()=>{const msg=$("bulkMessage").value.trim();if(!msg)return toast("Write a message first.","error");const recipients=directory.filter(r=>selectedContacts.has(r.key)&&normalizePhone(r.phone).length===12);if(!recipients.length)return toast("Select at least one valid contact.","error");const links=recipients.map(r=>`<a target="_blank" rel="noopener" href="https://wa.me/${normalizePhone(r.phone)}?text=${encodeURIComponent(msg)}">Open chat with ${safe(r.name)} (${safe(displayPhone(r.phone))})</a>`);$("messageResults").innerHTML=`<p class="helper-note">Open each WhatsApp chat and press Send. WhatsApp does not allow this page to send messages silently.</p><div class="wa-link-list">${links.join("")}</div>`;toast(`${recipients.length} WhatsApp chat link(s) prepared.`,"success");});
-$("sendSms")?.addEventListener("click",async()=>{const msg=$("bulkMessage").value.trim(),recipients=directory.filter(r=>selectedContacts.has(r.key)&&normalizePhone(r.phone).length===12);if(!msg||!recipients.length)return toast("Select contacts and write a message first.","error");if(SMS_API_URL.includes("YOUR-RENDER-SERVICE"))return toast("SMS gateway is not configured yet. Add your deployed SMS service URL first.","error");try{loading(true,"Sending SMS…");const response=await fetch(SMS_API_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({message:msg,recipients:recipients.map(r=>normalizePhone(r.phone))})});const result=await response.json();loading(false);toast(response.ok?"SMS request submitted.":(result.message||"SMS sending failed."),response.ok?"success":"error");}catch(err){loading(false);toast("Could not reach the SMS service.","error");}});
+
+$("sendSms")?.addEventListener("click", async () => {
+    const msg = $("bulkMessage").value.trim();
+    const recipients = directory.filter(r =>
+        selectedContacts.has(r.key) &&
+        normalizePhone(r.phone).length === 12
+    );
+
+    if (!msg || !recipients.length) {
+        return toast("Select contacts and write a message first.", "error");
+    }
+
+const user = auth.currentUser;
+
+    if (!user) {
+        return toast("Please log in first.", "error");
+    }
+
+    if (!SMS_API_URL.includes("/send-sms")) {
+        return toast("SMS gateway URL is not configured correctly.", "error");
+    }
+
+    try {
+        loading(true, "Sending SMS…");
+
+        // Retrieve Firebase authentication token
+        const idToken = await user.getIdToken();
+
+        const response = await fetch(SMS_API_URL, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${idToken}`
+            },
+            body: JSON.stringify({
+                message: msg,
+                recipients: recipients.map(r => normalizePhone(r.phone))
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.message || "SMS sending failed.");
+        }
+
+        toast(
+            `SMS submitted successfully to ${result.recipients} recipients.`,
+            "success"
+        );
+
+    } catch (err) {
+        console.error("SMS error:", err);
+        toast(err.message || "Could not send SMS.", "error");
+
+    } finally {
+        loading(false);
+    }
+});
 
 // Stage management.
 function renderStages(){const host=$("stageRecords");if(!host)return;host.innerHTML=stages.map(s=>`<article class="record-row"><span class="record-avatar"><i class="fa-solid fa-location-dot"></i></span><div class="record-main"><strong>${safe(s.stageName||"Unnamed stage")}</strong><small>${safe(s.area||"")}${s.district?` · ${safe(s.district)}`:""}</small><small>Chairperson: ${safe(s.chairmanName||"—")} · ${safe(displayPhone(s.chairmanPhone||""))}</small></div><span class="status-tag">${safe(s.status||"active")}</span></article>`).join("")||'<div class="empty-state">No stages added yet.</div>';}
