@@ -339,3 +339,107 @@
 html{scroll-behavior:smooth}
 body{margin:0;position:relative;isolation:isolate;background:transparent;color:var(--ink);font:14px/1.5 "DM Sans",Arial,sans-serif}
 body::before{content:"";position:fixed;inset:-12px;z-index:-1;background:linear-gradient(rgba(239,248,242,.78),rgba(239,248,242,.78)),url("../sanyu.png") center center/cover no-repeat;filter:blur(7px);transform:scale(1.03);pointer-events:none}
+
+
+
+.messaging-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:18px 0; }
+.messaging-stats .stat-card { background:#fff; border:1px solid #e5eee8; border-radius:14px; padding:16px; display:flex; flex-direction:column; gap:8px; }
+.messaging-stats .stat-card strong { font-size:24px; color:#087443; }
+.messaging-panel textarea { width:100%; box-sizing:border-box; padding:14px; border:1px solid #dce7df; border-radius:12px; resize:vertical; }
+.directory-selection,.message-actions { display:flex; align-items:center; flex-wrap:wrap; gap:12px; margin:16px 0; }
+.directory-selection { justify-content:space-between; }
+.messaging-panel,.registration-option-card { background:#fff; border:1px solid #e5eee8; border-radius:16px; padding:18px; margin:18px 0; }
+.registration-option-card { display:flex; justify-content:space-between; align-items:center; gap:15px; }
+.registration-option-card h3 { margin:0 0 6px; }
+.registration-option-card p { margin:0; color:#718078; font-size:13px; }
+.sms-preview,.sms-report { margin-top:18px; padding:16px; border:1px solid #dce9df; border-radius:14px; background:#f8fcf9; }
+.sms-recipient-table-wrap { overflow-x:auto; margin:14px 0; }
+.sms-recipient-table { width:100%; border-collapse:collapse; min-width:520px; }
+.sms-recipient-table th,.sms-recipient-table td { padding:11px; border-bottom:1px solid #e4ece6; text-align:left; font-size:13px; }
+.sms-history-item { padding:14px; border:1px solid #e5eee8; border-radius:12px; margin:10px 0; background:#fff; }
+.sms-history-item summary { display:flex; flex-wrap:wrap; gap:12px; cursor:pointer; }
+.sms-history-recipients { max-height:300px; overflow:auto; font-size:13px; }
+.wa-link-list { display:grid; gap:10px; margin-top:14px; }
+.wa-link-list a { display:block; padding:12px; background:#eaf8ef; border-radius:10px; color:#087443; text-decoration:none; }
+@media(max-width:650px) { .messaging-stats { grid-template-columns:1fr 1fr; } .registration-option-card { align-items:flex-start; flex-direction:column; } .message-actions button { width:100%; } }
+
+
+
+/* Registration stage tab */
+#registrationTypeTabs [data-action="new-stage"] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 11px 16px;
+    border: 1px solid #d7e8dd;
+    border-radius: 10px;
+    background: #eef8f1;
+    color: #087443;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: .2s ease;
+}
+#registrationTypeTabs [data-action="new-stage"]:hover {
+    background: #087443;
+    color: #fff;
+    border-color: #087443;
+    transform: translateY(-1px);
+}
+
+/* Messaging search and category fields */
+#directorySearch,
+#directoryFilter,
+#smsHistorySearch {
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 14px;
+    border: 1px solid #dce7df;
+    border-radius: 10px;
+    background: #fff;
+    color: #24352b;
+    font-size: 14px;
+    outline: none;
+    box-sizing: border-box;
+    margin: 8px 0 12px;
+    transition: border-color .2s, box-shadow .2s;
+}
+#directorySearch:focus,
+#directoryFilter:focus,
+#smsHistorySearch:focus {
+    border-color: #0b8b50;
+    box-shadow: 0 0 0 3px rgba(11,139,80,.10);
+}
+#directorySearch::placeholder,
+#smsHistorySearch::placeholder {
+    color: #98a69d;
+}
+#directoryFilter {
+    cursor: pointer;
+}
+
+/* Messaging textarea */
+#bulkMessage {
+    width: 100%;
+    min-height: 120px;
+    padding: 13px;
+    border: 1px solid #dce7df;
+    border-radius: 10px;
+    box-sizing: border-box;
+    font: inherit;
+    outline: none;
+}
+#bulkMessage:focus {
+    border-color: #0b8b50;
+    box-shadow: 0 0 0 3px rgba(11,139,80,.10);
+}
+
+/* Responsive search layout */
+@media(max-width:600px) {
+    #directorySearch,
+    #directoryFilter,
+    #smsHistorySearch {
+        width: 100%;
+    }
+}
