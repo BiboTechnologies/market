@@ -1,6 +1,15 @@
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getDatabase, ref, get, set, push, update, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
-import { getAuth, onAuthStateChanged, signInWithEmailAndPassword, createUserWithEmailAndPassword, sendPasswordResetEmail, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getAuth,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  sendPasswordResetEmail,
+  signOut,
+  setPersistence,
+  browserLocalPersistence
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 const firebaseConfig = {
   apiKey: "AIzaSyCi_hufIZTzsYtdPGQtvtmKmAkkrydmn_A",
   authDomain: "abbah-83a7b.firebaseapp.com",
@@ -14,6 +23,7 @@ const firebaseConfig = {
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const db = getDatabase(app);
 const auth = getAuth(app);
+await setPersistence(auth, browserLocalPersistence);
 const $ = id => document.getElementById(id);
 let currentUser = null, marketer = {}, records = [], directory = [], stages = [], selectedContacts = new Set();
 const categoryNames = {rider:"Boda boda rider",pregnant:"Pregnant woman",facility:"Medical facility",school:"School",company:"Company",church:"Church",patient:"Patient", stage: "Boda Boda Stage", other:"Other contact"};
@@ -22,29 +32,6 @@ const WHATSAPP_CHECK_API_URL = "https://YOUR-RENDER-SERVICE.onrender.com/api/wha
 
 
 
-const patientSnapshot = await get(ref(db, "patients"));
-const patientDirectoryRecords = [];
-
-if (patientSnapshot.exists()) {
-    patientSnapshot.forEach(child => {
-        const p = child.val() || {};
-        const name = p.name || "";
-        const phone = p.parents || "";
-
-        if (!name || !phone) return;
-
-        patientDirectoryRecords.push({
-            id: child.key,
-            kind: "patient",
-            sourcePath: "patients",
-            fullName: name,
-            phone,
-            nextOfKin: p.nok || "",
-            location: p.residence || "",
-            registeredAt: p.registrationDate || 0
-        });
-    });
-}
 
 
 
