@@ -508,3 +508,311 @@ body::before{content:"";position:fixed;inset:-12px;z-index:-1;background:linear-
 .directory-check:checked {
     accent-color: #15803d;
 }
+
+
+
+/* =================================
+   SANYU MESSAGING CENTRE
+================================= */
+
+.messaging-heading {
+    margin-bottom: 24px;
+}
+
+.messaging-heading h1 {
+    font-size: 26px;
+    margin: 5px 0;
+    color: #123b30;
+}
+
+.messaging-heading h1 i {
+    color: #087451;
+}
+
+.messaging-heading .muted {
+    margin-top: 5px;
+}
+
+/* Statistics */
+.messaging-stats {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+}
+
+.messaging-stats .stat-card {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+    padding: 16px;
+}
+
+.messaging-stats .stat-card small {
+    display: block;
+    color: #64748b;
+    font-size: 12px;
+}
+
+.messaging-stats .stat-card strong {
+    display: block;
+    font-size: 21px;
+    margin-top: 4px;
+    color: #123b30;
+}
+
+/* Panels */
+.messaging-panel,
+.sms-history-panel,
+.directory-panel {
+    padding: 20px;
+    margin-bottom: 20px;
+    border-radius: 14px;
+}
+
+.messaging-panel-heading {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 22px;
+}
+
+.messaging-panel-heading h2 {
+    font-size: 18px;
+    margin: 0;
+}
+
+.messaging-panel-heading p,
+.messaging-section-heading p {
+    color: #64748b;
+    font-size: 13px;
+    margin: 5px 0 0;
+}
+
+.messaging-section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 18px;
+}
+
+.messaging-section-heading h2 {
+    font-size: 17px;
+    margin: 0;
+}
+
+.messaging-section-heading h2 i {
+    color: #087451;
+    margin-right: 6px;
+}
+
+/* SMS composer */
+.sms-message-label {
+    display: block;
+    font-size: 13px;
+    font-weight: 700;
+    margin-bottom: 8px;
+    color: #334155;
+}
+
+#bulkMessage {
+    width: 100%;
+    min-height: 125px;
+    resize: vertical;
+    border: 1px solid #dbe4e0;
+    border-radius: 10px;
+    padding: 14px;
+    font: inherit;
+    outline: none;
+    background: #fbfdfc;
+}
+
+#bulkMessage:focus {
+    border-color: #087451;
+    box-shadow: 0 0 0 3px rgba(8, 116, 81, .09);
+}
+
+.sms-composer-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #64748b;
+    margin-top: 8px;
+}
+
+.sms-selection-notice {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 12px;
+    margin-top: 17px;
+    background: #f0f8f4;
+    color: #176447;
+    border-radius: 9px;
+    font-size: 13px;
+}
+
+.message-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.message-actions button {
+    min-height: 46px;
+}
+
+#sendSms {
+    width: 100%;
+}
+
+/* History */
+#smsHistorySearch {
+    width: 100%;
+    margin-bottom: 15px;
+}
+
+.sms-history-item {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    background: #fff;
+    overflow: hidden;
+}
+
+.sms-history-item summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px;
+    cursor: pointer;
+}
+
+.sms-history-content {
+    padding: 14px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.sms-progress-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 13px;
+    margin: 10px 0 16px;
+}
+
+.sms-history-recipients {
+    max-height: 250px;
+    overflow-y: auto;
+    font-size: 13px;
+}
+
+.sms-history-recipients > div {
+    padding: 7px 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+/* Directory */
+.directory-filters {
+    display: grid;
+    grid-template-columns: 1fr 200px;
+    gap: 12px;
+    margin-bottom: 15px;
+}
+
+.directory-selection {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 13px;
+    margin-bottom: 15px;
+    border: 1px solid #e2ebe6;
+    border-radius: 10px;
+    background: #f8fbf9;
+}
+
+.select-all-label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+}
+
+#selectAllContacts {
+    width: 18px;
+    height: 18px;
+    accent-color: #087451;
+    cursor: pointer;
+}
+
+#selectedContactCount {
+    font-size: 13px;
+    font-weight: 700;
+    color: #087451;
+}
+
+.directory-check:checked {
+    accent-color: #087451;
+}
+
+/* Clear selection */
+#clearSelection {
+    font-size: 12px;
+}
+
+/* Mobile layout */
+@media (max-width: 650px) {
+
+    .messaging-heading h1 {
+        font-size: 22px;
+    }
+
+    .messaging-stats {
+        grid-template-columns: 1fr 1fr;
+        gap: 9px;
+    }
+
+    .messaging-stats .stat-card {
+        padding: 12px;
+        gap: 8px;
+    }
+
+    .messaging-stats .stat-card strong {
+        font-size: 18px;
+    }
+
+    .messaging-panel,
+    .sms-history-panel,
+    .directory-panel {
+        padding: 14px;
+    }
+
+    .directory-filters {
+        grid-template-columns: 1fr;
+    }
+
+    .directory-selection {
+        align-items: flex-start;
+    }
+
+    .messaging-section-heading {
+        align-items: flex-start;
+    }
+
+    .sms-history-item summary {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+}
+
