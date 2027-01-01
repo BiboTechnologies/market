@@ -99,104 +99,196 @@
   <div class="section-head"><div><h2>My registrations</h2><p>Records created through your account.</p></div></div><div class="toolbar"><input id="registrationSearch" class="search-input" placeholder="Search name or phone…"><select id="registrationFilter" class="select-input"><option value="all">All categories</option><option value="rider">Boda riders</option><option value="pregnant">Pregnant women</option><option value="facility">Medical facilities</option><option value="school">Schools</option><option value="company">Companies</option><option value="church">Churches</option><option value="other">Other</option></select></div><div class="panel"><div id="registrationRecords" class="record-list"><div class="empty-state">Loading records…</div></div></div>
 </section>
 
+
 <section class="view" id="view-facilities">
-    <div class="section-heading">
+
+    <div class="messaging-heading">
         <div>
-            <h2><i class="fa-solid fa-comments"></i> Messaging Centre</h2>
-            <p>Reach registered facilities, organisations, riders and patients.</p>
+            <p class="eyebrow">COMMUNICATIONS</p>
+            <h1><i class="fa-solid fa-comments"></i> Messaging Centre</h1>
+            <p class="muted">
+                Connect with registered facilities, organisations,
+                riders and patients.
+            </p>
         </div>
     </div>
 
+    <!-- CONTACT STATISTICS -->
     <div class="messaging-stats">
         <div class="stat-card">
-            <span>Total contacts</span>
-            <strong id="directoryTotal">0</strong>
+            <span class="stat-icon green">
+                <i class="fa-solid fa-address-book"></i>
+            </span>
+            <div>
+                <small>Total contacts</small>
+                <strong id="directoryTotal">0</strong>
+            </div>
         </div>
+
         <div class="stat-card">
-            <span>Medical facilities</span>
-            <strong id="directoryFacilities">0</strong>
+            <span class="stat-icon blue">
+                <i class="fa-solid fa-hospital"></i>
+            </span>
+            <div>
+                <small>Medical facilities</small>
+                <strong id="directoryFacilities">0</strong>
+            </div>
         </div>
+
         <div class="stat-card">
-            <span>Other organisations</span>
-            <strong id="directoryOrganisations">0</strong>
+            <span class="stat-icon purple">
+                <i class="fa-solid fa-building"></i>
+            </span>
+            <div>
+                <small>Other organisations</small>
+                <strong id="directoryOrganisations">0</strong>
+            </div>
         </div>
     </div>
- <div class="panel messaging-panel">
-        <h3><i class="fa-solid fa-paper-plane"></i> Send a message</h3>
 
-        <textarea id="bulkMessage" rows="5" maxlength="1000" placeholder="Type your outreach message here..."></textarea>
-        <div id="messageCount">0 / 1000 characters</div>
+    <!-- SMS COMPOSER -->
+    <div class="panel messaging-panel sms-composer">
+
+        <div class="messaging-panel-heading">
+            <span class="form-icon">
+                <i class="fa-solid fa-paper-plane"></i>
+            </span>
+
+            <div>
+                <h2>Compose SMS</h2>
+                <p>Prepare your message for selected contacts.</p>
+            </div>
+        </div>
+
+        <label class="sms-message-label" for="bulkMessage">
+            Your message
+        </label>
+
+        <textarea
+            id="bulkMessage"
+            rows="5"
+            maxlength="1000"
+            placeholder="Type your Sanyu Hospital outreach message here..."
+        ></textarea>
+
+        <div class="sms-composer-footer">
+            <span id="messageCount">0 / 1000 characters</span>
+            <span><i class="fa-solid fa-mobile-screen"></i> SMS</span>
+        </div>
+
+        <div class="sms-selection-notice">
+            <i class="fa-solid fa-users"></i>
+            <span>Choose recipients from the contact directory below.</span>
+        </div>
 
         <div class="message-actions">
             <button type="button" id="sendSms" class="btn primary">
-                <i class="fa-solid fa-sms"></i> Preview and send SMS
-            </button>
-            <button type="button" id="sendWhatsApp" class="btn whatsapp">
-                <i class="fa-brands fa-whatsapp"></i> Prepare WhatsApp
-            </button>
-            <button type="button" id="checkWhatsApp" class="btn light">
-                <i class="fa-solid fa-circle-check"></i> Check WhatsApp numbers
+                <i class="fa-solid fa-paper-plane"></i>
+                Preview and send SMS
             </button>
         </div>
 
         <div id="messageResults"></div>
     </div>
 
-   <div class="panel">
-    <div class="section-head">
-        <h3>
-            <i class="fa-solid fa-clock-rotate-left"></i>
-            SMS campaign history
-        </h3>
+    <!-- CAMPAIGN HISTORY -->
+    <div class="panel sms-history-panel">
 
-        <button type="button" class="btn primary" id="loadSmsHistory">
-            <i class="fa-solid fa-clock-rotate-left"></i>
-            Load history
-        </button>
-    </div>
+        <div class="messaging-section-heading">
+            <div>
+                <h2>
+                    <i class="fa-solid fa-clock-rotate-left"></i>
+                    Campaign history
+                </h2>
+                <p>Review previous campaigns and sending progress.</p>
+            </div>
 
-    <input
-        type="search"
-        id="smsHistorySearch"
-        placeholder="Search campaign history"
-    >
-
-    <div id="smsCampaignHistory">
-        <div class="empty-state">
-            Click Load history to view previous SMS campaigns.
+            <button type="button" class="btn primary" id="loadSmsHistory">
+                <i class="fa-solid fa-rotate"></i>
+                Load history
+            </button>
         </div>
+
+        <input
+            type="search"
+            id="smsHistorySearch"
+            class="search-input"
+            placeholder="Search campaign message or marketer..."
+        >
+
+        <div id="smsCampaignHistory">
+            <div class="empty-state">
+                <i class="fa-solid fa-clock-rotate-left"></i>
+                <p>Click Load history to view previous SMS campaigns.</p>
+            </div>
+        </div>
+
     </div>
-</div>
-    <div class="panel">
-        <h3><i class="fa-solid fa-address-book"></i> Contact directory</h3>
 
-        <input id="directorySearch" type="search" placeholder="Search name, telephone or location">
+    <!-- CONTACT DIRECTORY -->
+    <div class="panel directory-panel">
 
-        <select id="directoryFilter">
-            <option value="all">All categories</option>
-            <option value="facility">Medical facilities</option>
-            <option value="school">Schools</option>
-            <option value="company">Companies</option>
-            <option value="church">Churches</option>
-            <option value="rider">Boda boda riders</option>
-            <option value="pregnant">Pregnant women</option>
-            <option value="patient">Patients</option>
-            <option value="other">Other contacts</option>
-        </select>
+        <div class="messaging-section-heading">
+            <div>
+                <h2>
+                    <i class="fa-solid fa-address-book"></i>
+                    Contact directory
+                </h2>
+                <p>Select the people and organisations you want to reach.</p>
+            </div>
+        </div>
+
+        <div class="directory-filters">
+
+            <input
+                id="directorySearch"
+                type="search"
+                class="search-input"
+                placeholder="Search name, telephone or location..."
+            >
+
+            <select id="directoryFilter" class="select-input">
+                <option value="all">All categories</option>
+                <option value="facility">Medical facilities</option>
+                <option value="school">Schools</option>
+                <option value="company">Companies</option>
+                <option value="church">Churches</option>
+                <option value="rider">Boda boda riders</option>
+                <option value="pregnant">Pregnant women</option>
+                <option value="patient">Patients</option>
+                <option value="other">Other contacts</option>
+            </select>
+
+        </div>
 
         <div class="directory-selection">
-            <label><input type="checkbox" id="selectAllContacts"> Select all visible contacts</label>
+
+            <label class="select-all-label">
+                <input type="checkbox" id="selectAllContacts">
+                <span>Select all visible contacts</span>
+            </label>
+
             <span id="selectedContactCount">0 selected</span>
-            <button type="button" id="clearSelection" class="btn light">Clear selection</button>
+
+            <button
+                type="button"
+                id="clearSelection"
+                class="btn light"
+            >
+                <i class="fa-solid fa-xmark"></i>
+                Clear selection
+            </button>
+
         </div>
 
         <div id="directoryRecords">
             <div class="empty-state">Loading contacts...</div>
         </div>
+
     </div>
 
-   
 </section>
+
 
 <section class="view" id="view-profile"><div class="page-title"><p class="eyebrow">YOUR ACCOUNT</p><h1>My profile</h1><p class="muted">Manage your marketer information.</p></div><div class="panel profile-panel"><div class="profile-summary"><div class="avatar" id="profileInitials">M</div><div><h2 id="profileName">Marketer</h2><p id="profileEmail" class="muted"></p><span class="status-tag">Active marketer</span></div></div><form id="profileForm" class="form-grid"><label class="field full"><span>Full name</span><input id="profileFullName" required></label><label class="field"><span>Phone number</span><input id="profilePhone" type="tel" required></label><label class="field"><span>Email address</span><input id="profileEmailInput" type="email" disabled></label><div class="form-actions full"><button class="btn primary" type="submit">Save profile</button><button class="btn danger-outline" type="button" id="logoutBtn">Sign out</button></div></form></div></section>
 </main>
