@@ -640,6 +640,7 @@ $("sendSms")?.addEventListener("click", async () => {
             if (r.phone.length !== 12 || seenPhones.has(r.phone)) {
                 return false;
             }
+
             seenPhones.add(r.phone);
             return true;
         });
@@ -654,23 +655,18 @@ $("sendSms")?.addEventListener("click", async () => {
         return toast("Please log in first.", "error");
     }
 
-    if (!SMS_API_URL.includes("/send-sms")) {
-        return toast("SMS gateway URL is not configured correctly.", "error");
-    }
-
     const sendButton = $("sendSms");
 
     if (sendButton?.disabled) return;
 
-    // Preview before sending.
     const batchSize = 100;
     const totalBatches = Math.ceil(recipients.length / batchSize);
 
+    // Preview before queuing.
     const recipientPreview = recipients
         .slice(0, 10)
-        .map((r, i) =>
-            `${i + 1}. ${r.name} - ${r.phone}`
-        ).join("\n");
+        .map((r, i) => `${i + 1}. ${r.name} - ${r.phone}`)
+        .join("\n");
 
     const preview =
         "SANYU HOSPITAL SMS CAMPAIGN\n\n" +
@@ -682,229 +678,103 @@ $("sendSms")?.addEventListener("click", async () => {
         (recipients.length > 10
             ? `\n...and ${recipients.length - 10} more recipients.`
             : "") +
-        "\n\nDo you want to proceed?";
+        "\n\nQueue this campaign for sending?";
 
     if (!confirm(preview)) return;
 
     sendButton.disabled = true;
 
-    let campaignRef = null;
-    let submittedCount = 0;
-    let failedCount = 0;
-    let currentRecipients = recipients.map(r => ({
-        ...r,
-        status: "pending"
-    }));
-
-    const providerResponses = [];
-
     try {
-        loading(true, "Preparing SMS campaign...");
+        loading(true, "Queuing SMS campaign...");
 
         const idToken = await user.getIdToken();
 
-        // Save campaign BEFORE sending.
-        campaignRef = push(ref(db, "bodaProgram/smsCampaigns"));
+        const campaignURL =
+            SMS_API_URL.replace(/\/send-sms\/?$/, "") + "/campaigns";
 
-        const campaignData = {
-            campaignId: campaignRef.key,
-            message: msg,
-            recipientCount: recipients.length,
-            recipients: currentRecipients,
-            provider: "Africa's Talking",
-            status: "sending",
-            batchSize,
-            totalBatches,
-            completedBatches: 0,
-            submittedCount: 0,
-            failedCount: 0,
-            providerResponses: [],
-            createdAt: Date.now(),
-            marketerId: user.uid,
-            marketerName: marketer?.fullName || user.email
-        };
-
-        await set(campaignRef, campaignData);
-
-        await loadSmsCampaignHistory();
-
-        // Send batches sequentially.
-        for (let i = 0; i < totalBatches; i++) {
-
-            const start = i * batchSize;
-            const batch = recipients.slice(start, start + batchSize);
-
-            loading(
-                true,
-                `Sending batch ${i + 1}/${totalBatches} (${submittedCount}/${recipients.length})...`
-            );
-
-            try {
-                const response = await fetch(SMS_API_URL, {
-                    method: "POST",
-                    headers: {
-                        "Content-Type": "application/json",
-                        "Authorization": `Bearer ${idToken}`
-                    },
-                    body: JSON.stringify({
-                        message: msg,
-                        recipients: batch.map(r => r.phone)
-                    })
-                });
-
-                let result;
-
-                try {
-                    result = await response.json();
-                } catch {
-                    throw new Error("Invalid response from SMS gateway.");
-                }
-
-                if (!response.ok) {
-                    throw new Error(
-                        result.message || `Batch ${i + 1} failed.`
-                    );
-                }
-
-                // Mark this batch as submitted.
-                batch.forEach(r => {
-                    const index = currentRecipients.findIndex(
-                        x => x.phone === r.phone
-                    );
-
-                    if (index !== -1) {
-                        currentRecipients[index].status = "submitted";
-                    }
-                });
-
-                submittedCount += batch.length;
-
-                providerResponses.push({
-                    batch: i + 1,
-                    recipients: batch.length,
-                    response: result,
-                    submittedAt: Date.now()
-                });
-
-                // Update Firebase after every successful batch.
-                await update(campaignRef, {
-                    recipients: currentRecipients,
-                    providerResponses,
-                    submittedCount,
-                    completedBatches: i + 1,
-                    status: i + 1 === totalBatches
-                        ? "completed"
-                        : "sending",
-                    updatedAt: Date.now()
-                });
-
-                // Brief pause between batches.
-                if (i < totalBatches - 1) {
-                    await new Promise(resolve =>
-                        setTimeout(resolve, 1000)
-                    );
-                }
-
-            } catch (batchError) {
-
-                console.error(
-                    `SMS batch ${i + 1} error:`,
-                    batchError
-                );
-
-                // Mark the failed batch.
-                batch.forEach(r => {
-                    const index = currentRecipients.findIndex(
-                        x => x.phone === r.phone
-                    );
-
-                    if (index !== -1) {
-                        currentRecipients[index].status = "not_confirmed";
-                    }
-                });
-
-                failedCount = recipients.length - submittedCount;
-
-                // Mark remaining recipients as not sent.
-                currentRecipients.forEach(r => {
-                    if (r.status === "pending") {
-                        r.status = "not_sent";
-                    }
-                });
-
-                await update(campaignRef, {
-                    recipients: currentRecipients,
-                    providerResponses,
-                    submittedCount,
-                    failedCount,
-                    completedBatches: i,
-                    status: submittedCount > 0
-                        ? "partially_submitted"
-                        : "failed",
-                    error: batchError.message,
-                    updatedAt: Date.now()
-                });
-
-                throw new Error(
-                    `Stopped at batch ${i + 1}/${totalBatches}. ` +
-                    `${submittedCount} submitted. ` +
-                    `Remaining recipients were not sent. ` +
-                    batchError.message
-                );
-            }
-        }
-
-        // Final campaign update.
-        await update(campaignRef, {
-            status: "completed",
-            submittedCount,
-            failedCount: 0,
-            completedBatches: totalBatches,
-            completedAt: Date.now()
+        // Submit campaign to the background gateway.
+        const response = await fetch(campaignURL, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": `Bearer ${idToken}`
+            },
+            body: JSON.stringify({
+                message: msg,
+                recipients: recipients.map(r => r.phone)
+            })
         });
 
-        await loadSmsCampaignHistory();
+        let result;
+
+        try {
+            result = await response.json();
+        } catch {
+            throw new Error("Invalid response from SMS gateway.");
+        }
+
+        if (!response.ok || !result.success) {
+            throw new Error(
+                result.message || "Campaign could not be queued."
+            );
+        }
+
+        // Attach existing frontend history information.
+        const campaignRef = ref(
+            db,
+            `bodaProgram/smsCampaigns/${result.campaignId}`
+        );
+
+        try {
+            await update(campaignRef, {
+                message: msg,
+                recipientCount: recipients.length,
+                recipients: recipients.map(r => ({
+                    ...r,
+                    status: "queued"
+                })),
+                provider: "Africa's Talking",
+                batchSize,
+                totalBatches,
+                marketerId: user.uid,
+                marketerName: marketer?.fullName || user.email
+            });
+        } catch (historyError) {
+            console.error("Campaign history details error:", historyError);
+        }
+
+        // Refresh campaign history.
+        try {
+            await loadSmsCampaignHistory();
+        } catch (historyError) {
+            console.error("Campaign history refresh error:", historyError);
+        }
+
+        selectedContacts.clear();
+        renderDirectory();
+
+        $("bulkMessage").value = "";
 
         toast(
-            `Campaign completed! ${submittedCount} SMS submitted successfully.`,
+            `Campaign queued! ${result.recipients} recipients in ${result.batches} batches.`,
             "success"
         );
 
     } catch (err) {
-
         console.error("SMS campaign error:", err);
 
-        // Keep campaign history updated if possible.
-        if (campaignRef) {
-            try {
-                await update(campaignRef, {
-                    status: submittedCount > 0
-                        ? "partially_submitted"
-                        : "failed",
-                    submittedCount,
-                    failedCount: failedCount ||
-                        recipients.length - submittedCount,
-                    updatedAt: Date.now(),
-                    error: err.message
-                });
-
-                await loadSmsCampaignHistory();
-
-            } catch (historyError) {
-                console.error(
-                    "Campaign update error:",
-                    historyError
-                );
-            }
-        }
-
-        toast(err.message || "Could not send SMS campaign.", "error");
+        toast(
+            err.message || "Could not queue SMS campaign.",
+            "error"
+        );
 
     } finally {
         loading(false);
         sendButton.disabled = false;
     }
 });
+
+
 
 
 
@@ -945,6 +815,49 @@ async function loadSmsCampaignHistory() {
                       Number(a.createdAt || 0)
         );
 
+        // Get latest progress from the SMS gateway.
+        const user = auth.currentUser;
+
+        if (user) {
+            const token = await user.getIdToken();
+
+            const campaignURL =
+                SMS_API_URL.replace(/\/send-sms\/?$/, "") + "/campaigns";
+
+            const activeCampaigns = smsCampaignHistory.filter(c =>
+                ["queued", "sending"].includes(c.status) &&
+                c.createdBy === user.uid
+            );
+
+            for (const campaign of activeCampaigns) {
+                try {
+                    const response = await fetch(
+                        `${campaignURL}/${encodeURIComponent(campaign.id)}`,
+                        {
+                            headers: {
+                                "Authorization": `Bearer ${token}`
+                            }
+                        }
+                    );
+
+                    if (!response.ok) continue;
+
+                    const progress = await response.json();
+
+                    if (progress.success) {
+                        Object.assign(campaign, progress);
+                    }
+
+                } catch (error) {
+                    console.error(
+                        "Campaign progress error:",
+                        campaign.id,
+                        error
+                    );
+                }
+            }
+        }
+
         renderSmsCampaignHistory();
 
         if (button) {
@@ -952,22 +865,22 @@ async function loadSmsCampaignHistory() {
                 '<i class="fa-solid fa-rotate"></i> Refresh History';
         }
 
-    } catch(error) {
-    console.error("SMS HISTORY ERROR:", error);
+    } catch (error) {
+        console.error("SMS HISTORY ERROR:", error);
 
-    host.innerHTML = `
-        <div class="empty-state">
-            <strong>SMS History Error</strong>
-            <p>${error.code || "Unknown error"}</p>
-            <p>${error.message || error}</p>
-        </div>
-    `;
+        host.innerHTML = `
+            <div class="empty-state">
+                <strong>SMS History Error</strong>
+                <p>${String(error.code || "Unknown error")}</p>
+                <p>${String(error.message || error)}</p>
+            </div>
+        `;
 
-    if (button) {
-        button.disabled = false;
-        button.textContent = "Retry Loading";
-    }
-} finally {
+        if (button) {
+            button.textContent = "Retry Loading";
+        }
+
+    } finally {
         if (button) button.disabled = false;
     }
 }
@@ -975,7 +888,6 @@ async function loadSmsCampaignHistory() {
 $("loadSmsHistory")?.addEventListener("click", () => {
     loadSmsCampaignHistory();
 });
-
 
 
 function renderSmsCampaignHistory() {
@@ -996,6 +908,16 @@ function renderSmsCampaignHistory() {
             "'": "&#039;"
         })[char]
     );
+
+    const statusLabel = status => ({
+        queued: "Queued",
+        sending: "Sending",
+        completed: "Completed",
+        partially_submitted: "Partially submitted",
+        review_required: "Review required",
+        failed: "Failed",
+        unknown: "Unknown"
+    }[status] || status || "Unknown");
 
     const campaigns = smsCampaignHistory.filter(c =>
         `${c.message || ""} ${c.marketerName || ""}`
@@ -1018,20 +940,83 @@ function renderSmsCampaignHistory() {
             ? c.recipients
             : [];
 
+        const total = Number(c.totalBatches || 0);
+        const submitted = Number(c.submittedBatches || 0);
+        const queued = Number(c.queuedBatches || 0);
+        const sending = Number(c.sendingBatches || 0);
+        const unknown = Number(c.unknownBatches || 0);
+        const failed = Number(c.failedBatches || 0);
+
+        const progress = total
+            ? Math.round((submitted / total) * 100)
+            : 0;
+
+        const batches = Array.isArray(c.batches)
+            ? c.batches
+            : [];
+
         return `
             <details class="sms-history-item">
                 <summary>
                     <strong>${escapeHtml(date)}</strong>
-                    <span>${Number(c.recipientCount || recipients.length)} recipients</span>
-                    <span>${escapeHtml(c.status || "Submitted")}</span>
+                    <span>
+                        ${Number(c.recipientCount || c.totalRecipients || recipients.length)}
+                        recipients
+                    </span>
+                    <span>${escapeHtml(statusLabel(c.status))}</span>
                 </summary>
 
                 <div class="sms-history-content">
+
                     <p><strong>Message:</strong></p>
                     <p>${escapeHtml(c.message || "")}</p>
 
                     <p><strong>Sent by:</strong>
                     ${escapeHtml(c.marketerName || "Unknown")}</p>
+
+                    <p><strong>Campaign progress:</strong></p>
+
+                    <div>
+                        ${submitted} of ${total} batches submitted
+                        (${progress}%)
+                    </div>
+
+                    <div style="
+                        height:8px;
+                        background:#e5e7eb;
+                        border-radius:20px;
+                        overflow:hidden;
+                        margin:8px 0 12px;
+                    ">
+                        <div style="
+                            height:100%;
+                            width:${progress}%;
+                            background:#16a34a;
+                            border-radius:20px;
+                        "></div>
+                    </div>
+
+                    <div class="sms-progress-summary">
+                        <span>Submitted: ${submitted}</span>
+                        <span>Queued: ${queued}</span>
+                        <span>Sending: ${sending}</span>
+                        <span>Unknown: ${unknown}</span>
+                        <span>Failed: ${failed}</span>
+                    </div>
+
+                    ${batches.length ? `
+                        <p><strong>Batch details:</strong></p>
+                        <div class="sms-history-recipients">
+                            ${batches.map(b => `
+                                <div>
+                                    Batch ${escapeHtml(b.id)}:
+                                    ${escapeHtml(statusLabel(b.status))}
+                                    (${Number(b.recipientCount || 0)} recipients)
+                                    ${b.error ? `<p>${escapeHtml(b.error)}</p>` : ""}
+                                </div>
+                            `).join("")}
+                        </div>
+                    ` : ""}
 
                     <p><strong>Recipients:</strong></p>
 
@@ -1040,10 +1025,11 @@ function renderSmsCampaignHistory() {
                             <div>
                                 ${escapeHtml(r.name || "Contact")}
                                 - ${escapeHtml(r.phone || "")}
-                                (${escapeHtml(r.status || "Submitted")})
+                                (${escapeHtml(r.status || "Queued")})
                             </div>
                         `).join("")}
                     </div>
+
                 </div>
             </details>
         `;
@@ -1054,7 +1040,6 @@ $("smsHistorySearch")?.addEventListener(
     "input",
     renderSmsCampaignHistory
 );
-
 
 // Stage management.
 function renderStages(){const host=$("stageRecords");if(!host)return;host.innerHTML=stages.map(s=>`<article class="record-row"><span class="record-avatar"><i class="fa-solid fa-location-dot"></i></span><div class="record-main"><strong>${safe(s.stageName||"Unnamed stage")}</strong><small>${safe(s.area||"")}${s.district?` · ${safe(s.district)}`:""}</small><small>Chairperson: ${safe(s.chairmanName||"—")} · ${safe(displayPhone(s.chairmanPhone||""))}</small></div><span class="status-tag">${safe(s.status||"active")}</span></article>`).join("")||'<div class="empty-state">No stages added yet.</div>';}
