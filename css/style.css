@@ -443,3 +443,68 @@ body::before{content:"";position:fixed;inset:-12px;z-index:-1;background:linear-
         width: 100%;
     }
 }
+
+
+/* SMS campaign progress */
+.sms-progress-summary {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    font-size: 13px;
+    margin: 10px 0 16px;
+}
+
+/* Campaign history */
+.sms-history-item {
+    border: 1px solid #e5e7eb;
+    border-radius: 10px;
+    margin-bottom: 10px;
+    background: #fff;
+    overflow: hidden;
+}
+
+.sms-history-item summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 14px;
+    cursor: pointer;
+}
+
+.sms-history-content {
+    padding: 14px;
+    border-top: 1px solid #e5e7eb;
+}
+
+.sms-history-recipients {
+    max-height: 250px;
+    overflow-y: auto;
+    font-size: 13px;
+}
+
+.sms-history-recipients > div {
+    padding: 7px 0;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+/* Select All visual feedback */
+#selectAllContacts.is-selected {
+    background: #15803d;
+    color: #fff;
+    border-color: #15803d;
+    box-shadow: 0 0 0 3px rgba(21, 128, 61, .15);
+}
+
+#selectAllContacts {
+    transition: all .2s ease;
+}
+
+#selectAllContacts:active {
+    transform: scale(.96);
+}
+
+.directory-check:checked {
+    accent-color: #15803d;
+}
