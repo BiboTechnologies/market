@@ -591,12 +591,29 @@ function renderDirectory() {
         });
     });
 
-    if ($("selectAllContacts")) {
-        $("selectAllContacts").checked =
-            list.length > 0 &&
-            list.every(r => selectedContacts.has(r.key));
-    }
+    const selectAll = $("selectAllContacts");
 
+if (selectAll) {
+    const validContacts = list.filter(
+        r => normalizePhone(r.phone).length === 12
+    );
+
+    const allSelected = validContacts.length > 0 &&
+        validContacts.every(r => selectedContacts.has(r.key));
+
+    if (selectAll.type === "checkbox") {
+        selectAll.checked = allSelected;
+        selectAll.indeterminate =
+            validContacts.some(r => selectedContacts.has(r.key)) &&
+            !allSelected;
+    } else {
+        selectAll.classList.toggle("is-selected", allSelected);
+        selectAll.setAttribute("aria-pressed", String(allSelected));
+        selectAll.innerHTML = allSelected
+            ? '<i class="fa-solid fa-check-double"></i> Deselect All'
+            : '<i class="fa-solid fa-users"></i> Select All';
+    }
+}
     updateSelectedCount();
 }
 function updateSelectedCount(){const n=selectedContacts.size;if($("selectedContactCount"))$("selectedContactCount").textContent=`${n} selected`;}
@@ -606,13 +623,26 @@ $("checkWhatsApp")?.addEventListener("click",async()=>{const recipients=director
 $("sendWhatsApp")?.addEventListener("click",()=>{const msg=$("bulkMessage").value.trim();if(!msg)return toast("Write a message first.","error");const recipients=directory.filter(r=>selectedContacts.has(r.key)&&normalizePhone(r.phone).length===12);if(!recipients.length)return toast("Select at least one valid contact.","error");const links=recipients.map(r=>`<a target="_blank" rel="noopener" href="https://wa.me/${normalizePhone(r.phone)}?text=${encodeURIComponent(msg)}">Open chat with ${safe(r.name)} (${safe(displayPhone(r.phone))})</a>`);$("messageResults").innerHTML=`<p class="helper-note">Open each WhatsApp chat and press Send. WhatsApp does not allow this page to send messages silently.</p><div class="wa-link-list">${links.join("")}</div>`;toast(`${recipients.length} WhatsApp chat link(s) prepared.`,"success");});
 
 
+
 $("sendSms")?.addEventListener("click", async () => {
     const msg = $("bulkMessage").value.trim();
 
-    const recipients = directory.filter(r =>
-        selectedContacts.has(r.key) &&
-        normalizePhone(r.phone).length === 12
-    );
+    // Validate and remove duplicate numbers.
+    const seenPhones = new Set();
+
+    const recipients = directory
+        .filter(r => selectedContacts.has(r.key))
+        .map(r => ({
+            name: r.name || r.fullName || "Contact",
+            phone: normalizePhone(r.phone)
+        }))
+        .filter(r => {
+            if (r.phone.length !== 12 || seenPhones.has(r.phone)) {
+                return false;
+            }
+            seenPhones.add(r.phone);
+            return true;
+        });
 
     if (!msg || !recipients.length) {
         return toast("Select contacts and write a message first.", "error");
@@ -628,87 +658,254 @@ $("sendSms")?.addEventListener("click", async () => {
         return toast("SMS gateway URL is not configured correctly.", "error");
     }
 
-    // Build preview.
-    const recipientNames = recipients
-        .map((r, i) => `${i + 1}. ${r.name || r.fullName || "Contact"} - ${normalizePhone(r.phone)}`)
-        .join("\n");
+    const sendButton = $("sendSms");
+
+    if (sendButton?.disabled) return;
+
+    // Preview before sending.
+    const batchSize = 100;
+    const totalBatches = Math.ceil(recipients.length / batchSize);
+
+    const recipientPreview = recipients
+        .slice(0, 10)
+        .map((r, i) =>
+            `${i + 1}. ${r.name} - ${r.phone}`
+        ).join("\n");
 
     const preview =
-        "SANYU HOSPITAL SMS PREVIEW\n\n" +
-        "Recipients: " + recipients.length + "\n\n" +
+        "SANYU HOSPITAL SMS CAMPAIGN\n\n" +
+        "Unique recipients: " + recipients.length + "\n" +
+        "Batch size: " + batchSize + "\n" +
+        "Total batches: " + totalBatches + "\n\n" +
         "MESSAGE:\n" + msg + "\n\n" +
-        "RECIPIENTS:\n" + recipientNames +
-        "\n\nDo you want to send this SMS?";
+        "FIRST 10 RECIPIENTS:\n" + recipientPreview +
+        (recipients.length > 10
+            ? `\n...and ${recipients.length - 10} more recipients.`
+            : "") +
+        "\n\nDo you want to proceed?";
 
-    if (!confirm(preview)) {
-        return;
-    }
+    if (!confirm(preview)) return;
+
+    sendButton.disabled = true;
+
+    let campaignRef = null;
+    let submittedCount = 0;
+    let failedCount = 0;
+    let currentRecipients = recipients.map(r => ({
+        ...r,
+        status: "pending"
+    }));
+
+    const providerResponses = [];
 
     try {
-        loading(true, "Sending SMS…");
+        loading(true, "Preparing SMS campaign...");
 
         const idToken = await user.getIdToken();
 
-        const response = await fetch(SMS_API_URL, {
-            method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "Authorization": `Bearer ${idToken}`
-            },
-            body: JSON.stringify({
-                message: msg,
-                recipients: recipients.map(r => normalizePhone(r.phone))
-            })
+        // Save campaign BEFORE sending.
+        campaignRef = push(ref(db, "bodaProgram/smsCampaigns"));
+
+        const campaignData = {
+            campaignId: campaignRef.key,
+            message: msg,
+            recipientCount: recipients.length,
+            recipients: currentRecipients,
+            provider: "Africa's Talking",
+            status: "sending",
+            batchSize,
+            totalBatches,
+            completedBatches: 0,
+            submittedCount: 0,
+            failedCount: 0,
+            providerResponses: [],
+            createdAt: Date.now(),
+            marketerId: user.uid,
+            marketerName: marketer?.fullName || user.email
+        };
+
+        await set(campaignRef, campaignData);
+
+        await loadSmsCampaignHistory();
+
+        // Send batches sequentially.
+        for (let i = 0; i < totalBatches; i++) {
+
+            const start = i * batchSize;
+            const batch = recipients.slice(start, start + batchSize);
+
+            loading(
+                true,
+                `Sending batch ${i + 1}/${totalBatches} (${submittedCount}/${recipients.length})...`
+            );
+
+            try {
+                const response = await fetch(SMS_API_URL, {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json",
+                        "Authorization": `Bearer ${idToken}`
+                    },
+                    body: JSON.stringify({
+                        message: msg,
+                        recipients: batch.map(r => r.phone)
+                    })
+                });
+
+                let result;
+
+                try {
+                    result = await response.json();
+                } catch {
+                    throw new Error("Invalid response from SMS gateway.");
+                }
+
+                if (!response.ok) {
+                    throw new Error(
+                        result.message || `Batch ${i + 1} failed.`
+                    );
+                }
+
+                // Mark this batch as submitted.
+                batch.forEach(r => {
+                    const index = currentRecipients.findIndex(
+                        x => x.phone === r.phone
+                    );
+
+                    if (index !== -1) {
+                        currentRecipients[index].status = "submitted";
+                    }
+                });
+
+                submittedCount += batch.length;
+
+                providerResponses.push({
+                    batch: i + 1,
+                    recipients: batch.length,
+                    response: result,
+                    submittedAt: Date.now()
+                });
+
+                // Update Firebase after every successful batch.
+                await update(campaignRef, {
+                    recipients: currentRecipients,
+                    providerResponses,
+                    submittedCount,
+                    completedBatches: i + 1,
+                    status: i + 1 === totalBatches
+                        ? "completed"
+                        : "sending",
+                    updatedAt: Date.now()
+                });
+
+                // Brief pause between batches.
+                if (i < totalBatches - 1) {
+                    await new Promise(resolve =>
+                        setTimeout(resolve, 1000)
+                    );
+                }
+
+            } catch (batchError) {
+
+                console.error(
+                    `SMS batch ${i + 1} error:`,
+                    batchError
+                );
+
+                // Mark the failed batch.
+                batch.forEach(r => {
+                    const index = currentRecipients.findIndex(
+                        x => x.phone === r.phone
+                    );
+
+                    if (index !== -1) {
+                        currentRecipients[index].status = "not_confirmed";
+                    }
+                });
+
+                failedCount = recipients.length - submittedCount;
+
+                // Mark remaining recipients as not sent.
+                currentRecipients.forEach(r => {
+                    if (r.status === "pending") {
+                        r.status = "not_sent";
+                    }
+                });
+
+                await update(campaignRef, {
+                    recipients: currentRecipients,
+                    providerResponses,
+                    submittedCount,
+                    failedCount,
+                    completedBatches: i,
+                    status: submittedCount > 0
+                        ? "partially_submitted"
+                        : "failed",
+                    error: batchError.message,
+                    updatedAt: Date.now()
+                });
+
+                throw new Error(
+                    `Stopped at batch ${i + 1}/${totalBatches}. ` +
+                    `${submittedCount} submitted. ` +
+                    `Remaining recipients were not sent. ` +
+                    batchError.message
+                );
+            }
+        }
+
+        // Final campaign update.
+        await update(campaignRef, {
+            status: "completed",
+            submittedCount,
+            failedCount: 0,
+            completedBatches: totalBatches,
+            completedAt: Date.now()
         });
 
-        const result = await response.json();
-
-        if (!response.ok) {
-            throw new Error(result.message || "SMS sending failed.");
-        }
-
-        // Save campaign history.
-        try {
-            const campaignRef = push(ref(db, "bodaProgram/smsCampaigns"));
-
-            await set(campaignRef, {
-                campaignId: campaignRef.key,
-                message: msg,
-                recipientCount: recipients.length,
-                recipients: recipients.map(r => ({
-                    name: r.name || r.fullName || "Contact",
-                    phone: normalizePhone(r.phone),
-                    status: "submitted"
-                })),
-                provider: "Africa's Talking",
-                providerResponse: result,
-                status: "submitted",
-                createdAt: Date.now(),
-                marketerId: user.uid,
-                marketerName: marketer.fullName || user.email
-            });
-
-            await loadSmsCampaignHistory();
-
-        } catch (historyError) {
-            console.error("Campaign history save error:", historyError);
-            toast("SMS submitted, but campaign history could not be saved.", "error");
-            return;
-        }
+        await loadSmsCampaignHistory();
 
         toast(
-            `SMS submitted successfully to ${result.recipients ?? recipients.length} recipients.`,
+            `Campaign completed! ${submittedCount} SMS submitted successfully.`,
             "success"
         );
 
     } catch (err) {
-        console.error("SMS error:", err);
-        toast(err.message || "Could not send SMS.", "error");
+
+        console.error("SMS campaign error:", err);
+
+        // Keep campaign history updated if possible.
+        if (campaignRef) {
+            try {
+                await update(campaignRef, {
+                    status: submittedCount > 0
+                        ? "partially_submitted"
+                        : "failed",
+                    submittedCount,
+                    failedCount: failedCount ||
+                        recipients.length - submittedCount,
+                    updatedAt: Date.now(),
+                    error: err.message
+                });
+
+                await loadSmsCampaignHistory();
+
+            } catch (historyError) {
+                console.error(
+                    "Campaign update error:",
+                    historyError
+                );
+            }
+        }
+
+        toast(err.message || "Could not send SMS campaign.", "error");
 
     } finally {
         loading(false);
+        sendButton.disabled = false;
     }
 });
+
 
 
 
