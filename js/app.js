@@ -353,39 +353,66 @@ async function loadWorkspaceData() {
         ];
 
         // Load patient outreach contacts.
-        // Only selected contact details are mapped for the directory.
-        const patientDirectoryRecords = [];
+        // Only selected contact details are mapped for the directory.// Load all patient outreach contacts and identify excluded records.
+const patientDirectoryRecords = [];
 
-        try {
-            const patientSnapshot = await get(ref(db, "patients"));
+let patientTotal = 0;
+let missingName = 0;
+let missingPhone = 0;
+let invalidPhone = 0;
+let validPhone = 0;
 
-            if (patientSnapshot.exists()) {
-                patientSnapshot.forEach(child => {
-                    const p = child.val() || {};
-                    const name = p.name || "";
-                    const phone = p.parents || "";
+try {
+    const patientSnapshot = await get(ref(db, "patients"));
 
-                    if (!name || !phone) return;
+    if (patientSnapshot.exists()) {
+        patientSnapshot.forEach(child => {
+            patientTotal++;
 
-                    patientDirectoryRecords.push({
-                        id: child.key,
-                        patientId: p.patientId || child.key,
-                        kind: "patient",
-                        sourcePath: "patients",
-                        fullName: name,
-                        phone: phone,
-                        nextOfKin: p.nok || "",
-                        location: p.residence || "",
-                        registeredAt: p.registrationDate || 0
-                    });
-                });
+            const p = child.val() || {};
+            const name = String(p.name || "").trim();
+            const phone = String(p.parents || "").trim();
+            const normalized = normalizePhone(phone);
+
+            if (!name) missingName++;
+            if (!phone) missingPhone++;
+
+            if (phone && normalized.length !== 12) {
+                invalidPhone++;
             }
-        } catch (error) {
-            console.warn(
-                "[SANYU] Patient outreach contacts could not be loaded:",
-                error
-            );
-        }
+
+            if (normalized.length === 12) {
+                validPhone++;
+            }
+
+            if (!name || !phone) return;
+
+            patientDirectoryRecords.push({
+                id: child.key,
+                patientId: p.patientId || child.key,
+                kind: "patient",
+                sourcePath: "patients",
+                fullName: name,
+                phone: phone,
+                nextOfKin: p.nok || "",
+                location: p.residence || "",
+                registeredAt: p.registrationDate || 0
+            });
+        });
+    }
+
+    console.table({
+        TotalPatients: patientTotal,
+        MissingNames: missingName,
+        MissingPhones: missingPhone,
+        InvalidPhones: invalidPhone,
+        ValidPhones: validPhone,
+        AddedToDirectory: patientDirectoryRecords.length
+    });
+
+} catch (error) {
+    console.warn("[SANYU] Patient contacts could not be loaded:", error);
+}
 
         // Registrations attributed to the logged-in marketer.
         records = allRecords
